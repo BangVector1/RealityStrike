@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0d0f11">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Reality Strike</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0d0f11;--ink:#f2eee6;--red:#ff4632;--tan:#cbb88a;--glass:rgba(12,14,16,.55);--xh:#5dff6c;--ttl:'Russo One',Impact,sans-serif}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{position:fixed;inset:0;background:var(--bg);color:var(--ink);font:16px/1.4 Rubik,system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:2px solid var(--tan);outline-offset:2px}
+.scr{position:absolute;inset:0;display:none}
+.scr.on{display:block}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<!-- ============ МЕНЮ ============ -->
+<style>
+#menu{background:
+  radial-gradient(50% 42% at var(--gx,50%) var(--gy,50%),rgba(255,70,50,.2),transparent 72%),
+  repeating-linear-gradient(135deg,rgba(255,255,255,.028) 0 2px,transparent 2px 16px),
+  linear-gradient(#181b1e,#0a0b0d)}
+#menuGun{position:absolute;inset:0;width:100%;height:100%}
+.mw{position:relative;height:100%;display:flex;flex-direction:column;justify-content:space-between;
+  padding:calc(env(safe-area-inset-top) + 7vh) calc(env(safe-area-inset-right) + 22px) calc(env(safe-area-inset-bottom) + 24px) calc(env(safe-area-inset-left) + 22px);pointer-events:none}
+.mw>*{pointer-events:auto}
+.ver{display:inline-block;font-size:13px;color:var(--tan);border:1px solid rgba(203,184,138,.45);border-radius:8px;padding:3px 8px;margin-bottom:14px}
+h1{font:400 clamp(46px,14vw,80px)/.9 var(--ttl)}
+h1 span{color:var(--red)}
+.tag{margin-top:12px;color:#b8b4ac;font-size:16px}
+.panel{width:min(100%,380px)}
+.lbl{font-size:13px;color:#a8a49c;margin-bottom:8px}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:4px;gap:4px}
+.seg button{height:44px;border-radius:9px;font-weight:500;color:#c9c5bd;transition:background .15s,color .15s}
+.seg button.on{background:var(--ink);color:#111}
+.play{margin-top:14px;width:100%;height:64px;border-radius:14px;background:var(--red);color:#fff;font:400 26px var(--ttl);letter-spacing:.04em;box-shadow:0 10px 30px rgba(255,70,50,.35),inset 0 -4px 0 rgba(0,0,0,.22)}
+.play:active{transform:translateY(2px)}
+.note{margin-top:12px;font-size:13px;color:#8f8b84}
+@media (orientation:landscape) and (max-height:560px){
+  .mw{padding-top:calc(env(safe-area-inset-top) + 18px);padding-bottom:calc(env(safe-area-inset-bottom) + 16px)}
+  h1{font-size:clamp(38px,7vw,58px)}
+  .tag{margin-top:6px;font-size:14px}.ver{margin-bottom:8px}
+  .panel{width:min(42vw,340px)}
+  .play{height:54px;font-size:22px;margin-top:10px}
+  .note{display:none}
+}
+</style>
+<section id="menu" class="scr on">
+  <canvas id="menuGun"></canvas>
+  <div class="mw">
+    <div>
+      <div class="ver">v0.1 · тестова версія</div>
+      <h1>REALITY<br><span>STRIKE</span></h1>
+      <p class="tag">Шутер через камеру телефону</p>
+    </div>
+    <div class="panel">
+      <div class="lbl">Зброя в руці</div>
+      <div class="seg"><button data-h="L">Ліва</button><button data-h="R">Права</button></div>
+      <button id="play" class="play">ГРАТИ</button>
+      <p class="note">Тестовий режим: граєш сам. Гра попросить доступ до камери.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ ГРА ============ -->
+<style>
+#game{background:#000}
+#cam,#range{position:absolute;left:-1.5%;top:-1.5%;width:103%;height:103%;object-fit:cover}
+#range{background:
+  linear-gradient(180deg,transparent 0 62%,rgba(0,0,0,.4) 62% 62.6%,transparent 62.6%),
+  repeating-linear-gradient(90deg,rgba(0,0,0,.16) 0 3px,transparent 3px 140px),
+  linear-gradient(180deg,#6d685e 0%,#58544b 62%,#3b3832 62%,#201e1b 100%)}
+#range svg{position:absolute;left:50%;top:calc(50% - 28vh);height:47vh;transform:translateX(-50%)}
+#game.cam-on #range{display:none}
+#fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#xh{position:absolute;left:50%;top:50%;width:0;height:0;--g:6px;pointer-events:none}
+#xh i,#xh b{position:absolute;background:var(--xh);box-shadow:0 0 0 1px rgba(0,0,0,.55)}
+#xh .t,#xh .b{width:2px;height:11px;left:-1px}
+#xh .t{bottom:var(--g)}#xh .b{top:var(--g)}
+#xh .l,#xh .r{height:2px;width:11px;top:-1px}
+#xh .l{right:var(--g)}#xh .r{left:var(--g)}
+#xh b{width:3px;height:3px;left:-1.5px;top:-1.5px;border-radius:50%}
+#rlTxt{position:absolute;left:50%;top:calc(50% + 36px);transform:translateX(-50%);font:400 14px var(--ttl);color:var(--tan);text-shadow:0 1px 4px #000;display:none}
+.top{position:absolute;top:calc(env(safe-area-inset-top) + 10px);left:calc(env(safe-area-inset-left) + 12px);right:calc(env(safe-area-inset-right) + 12px);display:flex;align-items:center;gap:8px}
+.hp{display:flex;align-items:center;gap:8px;background:var(--glass);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-radius:12px;padding:8px 12px}
+.hp svg{width:18px;height:18px;flex:none}
+.bar{width:min(30vw,140px);height:8px;border-radius:4px;background:rgba(255,255,255,.16);overflow:hidden}
+.bar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#ff4632,#ff7d55);transition:width .25s}
+.hp b{font:400 18px var(--ttl);min-width:36px}
+.badge{font:400 12px var(--ttl);color:var(--tan);border:1px solid rgba(203,184,138,.5);border-radius:8px;padding:6px 8px;background:var(--glass)}
+.ibtn{width:48px;height:48px;border-radius:50%;background:var(--glass);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);display:grid;place-items:center}
+#pauseBtn{margin-left:auto}
+.ctrl{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 11vh);right:calc(env(safe-area-inset-right) + 16px);display:grid;grid-template-columns:auto auto;grid-template-areas:"am am" "rl fi";align-items:end;justify-items:end;gap:10px 14px}
+body.hand-L .ctrl{right:auto;left:calc(env(safe-area-inset-left) + 16px);grid-template-areas:"am am" "fi rl";justify-items:start}
+.ammo{grid-area:am;display:flex;align-items:baseline;gap:6px;text-shadow:0 1px 5px rgba(0,0,0,.85)}
+.ammo b{font:400 40px/1 var(--ttl);transition:color .15s}
+.ammo.low b{color:var(--red)}
+.ammo small{font:400 20px var(--ttl);opacity:.8}
+.ammo em{font-style:normal;font-size:12px;color:var(--tan);margin-left:2px}
+#reloadBtn{grid-area:rl;width:58px;height:58px;position:relative;margin-bottom:4px}
+#reloadBtn .ring{position:absolute;inset:0;transform:rotate(-90deg);pointer-events:none}
+#fireBtn{grid-area:fi;width:94px;height:94px;border-radius:50%;background:radial-gradient(rgba(255,70,50,.16),rgba(12,14,16,.5));border:3px solid var(--red);display:grid;place-items:center;box-shadow:0 0 0 6px rgba(255,70,50,.12);transition:transform .06s}
+#fireBtn.dn{transform:scale(.92);background:rgba(255,70,50,.45)}
+.cammsg{position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 70px);transform:translateX(-50%);width:min(92vw,460px);background:rgba(44,15,10,.86);border:1px solid rgba(255,70,50,.55);border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.35;display:none;gap:10px;align-items:center}
+.cammsg.on{display:flex}
+.cammsg button{flex:none;background:var(--red);color:#fff;border-radius:9px;padding:9px 11px;font-weight:500;font-size:13px}
+@media (orientation:landscape){.ctrl{bottom:calc(env(safe-area-inset-bottom) + 16vh)}.cammsg{top:calc(env(safe-area-inset-top) + 66px)}}
+</style>
+<section id="game" class="scr">
+  <video id="cam" autoplay playsinline muted></video>
+  <div id="range">
+    <svg viewBox="0 0 100 166" aria-hidden="true">
+      <rect x="47" y="150" width="6" height="16" fill="#2c2a26"/>
+      <path d="M50 8a17 17 0 1 1 0 34a17 17 0 1 1 0-34zM14 64q8-14 36-16q28 2 36 16l6 88H8z" fill="#dccb9f" stroke="#3a352b" stroke-width="1.2"/>
+      <g fill="none" stroke="rgba(60,50,35,.45)" stroke-width="1"><circle cx="50" cy="96" r="10"/><circle cx="50" cy="96" r="22"/><circle cx="50" cy="96" r="34"/><circle cx="50" cy="25" r="8"/></g>
+    </svg>
+  </div>
+  <canvas id="fx"></canvas>
+  <div id="xh"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><b></b></div>
+  <div id="rlTxt">ПЕРЕЗАРЯДКА</div>
+
+  <div class="top">
+    <div class="hp" aria-label="Здоров'я">
+      <svg viewBox="0 0 20 20"><path d="M7 1h6v6h6v6h-6v6H7v-6H1V7h6z" fill="#ff4632"/></svg>
+      <div class="bar"><i id="hpFill"></i></div>
+      <b id="hpTxt">100</b>
+    </div>
+    <div class="badge">ТЕСТ</div>
+    <button id="pauseBtn" class="ibtn" aria-label="Пауза">
+      <svg width="18" height="18" viewBox="0 0 18 18"><rect x="3" y="2" width="4" height="14" rx="1" fill="#f2eee6"/><rect x="11" y="2" width="4" height="14" rx="1" fill="#f2eee6"/></svg>
+    </button>
+  </div>
+
+  <div class="cammsg" id="camMsg"><span id="camTxt"></span><button id="camRetry">Спробувати ще</button></div>
+
+  <div class="ctrl">
+    <div class="ammo" id="ammoBox"><b id="ammo">30</b><small>/ ∞</small><em>RS-1</em></div>
+    <button id="reloadBtn" class="ibtn" aria-label="Перезарядка">
+      <svg class="ring" viewBox="0 0 58 58"><circle id="rlRing" cx="29" cy="29" r="26" fill="none" stroke="#cbb88a" stroke-width="3" stroke-dasharray="163.4" stroke-dashoffset="163.4" stroke-linecap="round"/></svg>
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#f2eee6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 3v5h-5"/></svg>
+    </button>
+    <button id="fireBtn" aria-label="Вогонь">
+      <svg width="40" height="40" viewBox="0 0 40 40" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><circle cx="20" cy="20" r="11"/><path d="M20 3v8M20 29v8M3 20h8M29 20h8"/><circle cx="20" cy="20" r="2.2" fill="#fff" stroke="none"/></svg>
+    </button>
+  </div>
+</section>
+
+<!-- ============ ПАУЗА ============ -->
+<style>
+#pause{position:absolute;inset:0;z-index:5;background:rgba(6,7,8,.74);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);display:none;place-items:center}
+#pause.on{display:grid}
+.card{width:min(88vw,360px);display:grid;gap:12px}
+.card h2{font:400 36px var(--ttl);text-align:center;margin-bottom:4px}
+.btn{height:56px;border-radius:14px;background:rgba(255,255,255,.09);font-weight:500;font-size:17px}
+.btn.pri{background:var(--red);color:#fff;font:400 20px var(--ttl)}
+</style>
+<section id="pause">
+  <div class="card">
+    <h2>ПАУЗА</h2>
+    <button id="resume" class="btn pri">ПРОДОВЖИТИ</button>
+    <div class="lbl" style="margin-top:6px">Зброя в руці</div>
+    <div class="seg"><button data-h="L">Ліва</button><button data-h="R">Права</button></div>
+    <button id="toMenu" class="btn">Вийти в меню</button>
+  </div>
+</section>
+
+<!-- ============ ПОВЕРНИ ТЕЛЕФОН ============ -->
+<style>
+#rot{position:absolute;inset:0;z-index:10;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;padding:24px;
+  background:radial-gradient(60% 40% at 50% 45%,rgba(255,70,50,.16),transparent 70%),linear-gradient(#181b1e,#0a0b0d)}
+@media (orientation:portrait){#rot{display:flex}}
+#rot .ph{width:62px;height:106px;border:4px solid var(--ink);border-radius:14px;position:relative;margin-bottom:10px;animation:turn 2.6s ease-in-out infinite}
+#rot .ph::after{content:'';position:absolute;left:50%;bottom:7px;width:16px;height:4px;margin-left:-8px;border-radius:2px;background:var(--ink)}
+@keyframes turn{0%,20%{transform:rotate(0)}50%,80%{transform:rotate(-90deg)}100%{transform:rotate(0)}}
+#rot h3{font:400 28px var(--ttl)}
+#rot p{color:#a8a49c;font-size:15px;max-width:290px}
+#rotBtn{margin-top:6px;height:54px;padding:0 26px;border-radius:14px;background:var(--red);color:#fff;font:400 18px var(--ttl)}
+</style>
+<div id="rot">
+  <div class="ph"></div>
+  <h3>Поверни телефон</h3>
+  <p>Reality Strike грається горизонтально: так камера охоплює більше простору.</p>
+  <button id="rotBtn" hidden>Повернути екран</button>
+</div>
+
+<script>
+{
+/* ---------- утиліти ---------- */
+const $=id=>document.getElementById(id);
+const body=document.body;
+const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const len=a=>Math.hypot(a[0],a[1],a[2]);
+const nrm=a=>{const l=len(a)||1;return[a[0]/l,a[1]/l,a[2]/l]};
+const avg=ps=>{let x=0,y=0,z=0;for(const p of ps){x+=p[0];y+=p[1];z+=p[2]}const n=ps.length;return[x/n,y/n,z/n]};
+const rX=(p,a)=>{const c=Math.cos(a),s=Math.sin(a);return[p[0],p[1]*c-p[2]*s,p[1]*s+p[2]*c]};
+const rY=(p,a)=>{const c=Math.cos(a),s=Math.sin(a);return[p[0]*c+p[2]*s,p[1],-p[0]*s+p[2]*c]};
+const rZ=(p,a)=>{const c=Math.cos(a),s=Math.sin(a);return[p[0]*c-p[1]*s,p[0]*s+p[1]*c,p[2]]};
+const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const ease=x=>x<0?0:x>1?1:x*x*(3-2*x);
+const rnd=(a,b)=>a+Math.random()*(b-a);
+
+/* ---------- 3D-модель зброї RS-1 (низькополігональна) ---------- */
+const COL={gun:hex('#41464c'),dark:hex('#272a2e'),tan:hex('#ab9661'),glove:hex('#2e3135'),sleeve:hex('#4f4d42')};
+const FACES=[[0,1,2,3],[4,5,6,7],[0,3,7,4],[1,2,6,5],[0,1,5,4],[3,2,6,7]];
+function B(c,s,col,o={}){
+  const hx=s[0]/2,hy=s[1]/2,hz=s[2]/2;
+  const v=[[-hx,-hy,-hz],[hx,-hy,-hz],[hx,hy,-hz],[-hx,hy,-hz],[-hx,-hy,hz],[hx,-hy,hz],[hx,hy,hz],[-hx,hy,hz]]
+    .map(p=>{p=o.rx?rX(p,o.rx):p;return[p[0]+c[0],p[1]+c[1],p[2]+c[2]]});
+  return{v,col:COL[col],tag:o.tag||'',bias:o.bias||0};
+}
+function BM(a,b,w,h,col,o={}){
+  const u=nrm(sub(b,a));let s=cross(u,[0,1,0]);if(len(s)<1e-3)s=[1,0,0];s=nrm(s);const v=cross(s,u);
+  const v8=[[-1,-1,0],[1,-1,0],[1,1,0],[-1,1,0],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]].map(([i,j,k])=>{const p=k?b:a;
+    return[p[0]+s[0]*i*w/2+v[0]*j*h/2,p[1]+s[1]*i*w/2+v[1]*j*h/2,p[2]+s[2]*i*w/2+v[2]*j*h/2]});
+  return{v:v8,col:COL[col],tag:o.tag||'',bias:o.bias||0};
+}
+const GUN=[
+  B([0,0,.17],[.052,.07,.34],'gun'),                       // ствольна коробка
+  B([0,.042,.19],[.036,.014,.38],'dark'),                  // планка
+  B([0,.06,.05],[.026,.022,.03],'dark'),                   // цілик
+  B([0,-.002,.47],[.058,.066,.26],'tan'),                  // цівка
+  B([0,.038,.47],[.03,.01,.26],'dark'),                    // планка цівки
+  B([0,.004,.7],[.02,.02,.2],'dark'),                      // ствол
+  B([0,.02,.63],[.026,.032,.026],'dark'),                  // газовий блок
+  B([0,.052,.63],[.007,.034,.009],'dark'),                 // мушка
+  B([0,.004,.82],[.032,.032,.05],'dark'),                  // дульне гальмо
+  B([0,-.08,.27],[.03,.09,.075],'tan',{rx:-.18,tag:'mag'}),// магазин
+  B([0,-.16,.3],[.028,.08,.07],'tan',{rx:-.4,tag:'mag'}),
+  B([0,-.075,.04],[.03,.09,.042],'tan',{rx:.32}),          // пістолетне руків'я
+  B([0,-.046,.11],[.008,.008,.07],'dark'),                 // спускова скоба
+  B([0,.004,-.07],[.042,.06,.14],'gun'),                   // перехідник приклада
+  B([-.031,.018,.24],[.012,.012,.026],'dark'),             // рукоятка затвора
+];
+const HANDS=[
+  B([.004,-.07,.035],[.064,.08,.072],'glove',{rx:.32,tag:'hand',bias:.04}),   // кисть на руків'ї
+  B([-.031,-.006,.075],[.016,.022,.06],'glove',{tag:'hand',bias:.05}),        // великий палець
+  BM([.02,-.11,0],[.13,-.32,-.28],.08,.075,'sleeve',{tag:'hand',bias:.02}),   // передпліччя
+  B([-.004,-.05,.47],[.074,.04,.1],'glove',{tag:'hand',bias:.04}),            // друга кисть
+  B([-.034,-.014,.48],[.017,.04,.07],'glove',{tag:'hand',bias:.05}),
+  BM([-.012,-.07,.44],[-.1,-.4,.2],.072,.068,'sleeve',{tag:'hand',bias:.02}),
+];
+const ALL=GUN.concat(HANDS);
+const MUZ=[0,.004,.86],EJ=[.03,.016,.2];
+const LIGHT=nrm([-.35,.85,-.45]),NEAR=.02;
+
+function clipN(ps){const out=[];for(let i=0;i<ps.length;i++){const a=ps[i],b=ps[(i+1)%ps.length],ai=a[2]>=NEAR,bi=b[2]>=NEAR;if(ai)out.push(a);if(ai!==bi){const t=(NEAR-a[2])/(b[2]-a[2]);out.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,NEAR])}}return out}
+function drawModel(c,parts,tf,f,cx,cy,o={}){
+  const list=[];
+  for(const pt of parts){
+    if(o.noHands&&pt.tag==='hand')continue;
+    const dy=pt.tag==='mag'?(o.mag||0):0;
+    const w=pt.v.map(p=>tf(dy?[p[0],p[1]+dy,p[2]]:p));
+    const ctr=avg(w),fs=[];
+    for(const F of FACES){
+      const ps=F.map(i=>w[i]),fc=avg(ps),n=nrm(sub(fc,ctr));
+      if(dot(n,fc)>=0)continue;
+      const cl=clipN(ps);if(cl.length<3)continue;
+      fs.push([cl,.3+.62*Math.max(0,dot(n,LIGHT))+.12*Math.max(0,-n[2])]);
+    }
+    list.push({d:len(ctr)-pt.bias,fs,col:pt.col});
+  }
+  list.sort((a,b)=>b.d-a.d);
+  c.lineJoin='round';c.lineWidth=.9;
+  for(const it of list)for(const[cl,k]of it.fs){
+    const s=`rgb(${Math.min(255,it.col[0]*k|0)},${Math.min(255,it.col[1]*k|0)},${Math.min(255,it.col[2]*k|0)})`;
+    c.beginPath();
+    for(let i=0;i<cl.length;i++){const p=cl[i],x=cx+f*p[0]/p[2],y=cy-f*p[1]/p[2];i?c.lineTo(x,y):c.moveTo(x,y)}
+    c.closePath();c.fillStyle=s;c.strokeStyle=s;c.fill();c.stroke();
+  }
+}
+const proj=(p,f,cx,cy)=>({x:cx+f*p[0]/p[2],y:cy-f*p[1]/p[2],z:p[2]});
+
+/* ---------- звук (синтез, без файлів) ---------- */
+const sfx=(()=>{let ac,nb,out;
+  function wake(){try{if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();out=ac.createDynamicsCompressor();const g=ac.createGain();g.gain.value=.85;out.connect(g);g.connect(ac.destination);
+      nb=ac.createBuffer(1,ac.sampleRate*.7|0,ac.sampleRate);const d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
+    if(ac.state==='suspended')ac.resume()}catch(e){}}
+  function noise(t,dur,type,fr,q,vol){const s=ac.createBufferSource();s.buffer=nb;const fl=ac.createBiquadFilter();fl.type=type;fl.frequency.value=fr;fl.Q.value=q;const g=ac.createGain();g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);s.connect(fl);fl.connect(g);g.connect(out);s.start(t,Math.random()*.3);s.stop(t+dur+.02)}
+  function tone(t,f0,f1,dur,vol,type){const o=ac.createOscillator();o.type=type||'sine';o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+dur);const g=ac.createGain();g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g);g.connect(out);o.start(t);o.stop(t+dur+.02)}
+  const ok=()=>ac&&ac.state==='running';
+  return{wake,
+    shot(){if(!ok())return;const t=ac.currentTime;noise(t,.08,'highpass',1900,.7,.9);noise(t,.3,'lowpass',650,.8,1.2);tone(t,150,42,.17,.9)},
+    dry(){if(!ok())return;const t=ac.currentTime;noise(t,.03,'bandpass',3400,5,.5);tone(t,950,620,.03,.12,'square')},
+    click(fr,v){if(!ok())return;const t=ac.currentTime;noise(t,.05,'bandpass',fr||2400,6,v||.45);tone(t,(fr||2400)/3,(fr||2400)/5,.045,.12,'triangle')}};
+})();
+const vib=ms=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}};
+
+/* ---------- екрани, полотна ---------- */
+const menu=$('menu'),game=$('game'),pauseEl=$('pause'),cam=$('cam'),xh=$('xh');
+const mcv=$('menuGun'),fcv=$('fx'),mctx=mcv.getContext('2d'),fctx=fcv.getContext('2d');
+let W=0,H=0,DPR=1,scr='menu',paused=false,hand=ls.get('rs_hand','R')==='L'?'L':'R';
+function fit(){
+  W=innerWidth;H=innerHeight;DPR=Math.min(2,window.devicePixelRatio||1);
+  for(const cv of[mcv,fcv]){cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR)}
+  mctx.setTransform(DPR,0,0,DPR,0,0);fctx.setTransform(DPR,0,0,DPR,0,0);
+  menu.style.setProperty('--gx',H>W?'50%':'68%');menu.style.setProperty('--gy',H>W?'50%':'52%');
+  if(H>W&&scr==='game'&&!paused)setPause(true);
+}
+addEventListener('resize',fit);fit();
+
+function setHand(h){
+  hand=h;ls.set('rs_hand',h);body.classList.toggle('hand-L',h==='L');
+  document.querySelectorAll('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.h===h));
+  st.raise=1;
+}
+
+/* ---------- стан бою ---------- */
+const MAG=30,FIRE_MS=100,RL_MS=1900;
+const POSE_P={t:[.13,-.19,.34],rx:0,ry:-.03,rz:-.12};
+const POSE_L={t:[.15,-.12,.3],rx:0,ry:-.03,rz:-.12};
+const st={ammo:MAG,fire:false,next:0,kick:0,kx:0,spread:0,shake:0,flashT:-1e9,flashRot:0,rl:false,rlT:0,cue:0,autoRl:0,dry:false,raise:1,
+  mz:{x:0,y:0,z:1},ej:{x:0,y:0},tr:[],sp:[],puffs:[]};
+
+function ammoUI(){$('ammo').textContent=st.ammo;$('ammoBox').classList.toggle('low',st.ammo<=5)}
+function setHP(v){v=Math.max(0,Math.min(100,v));$('hpFill').style.width=v+'%';$('hpTxt').textContent=v}
+
+function shoot(now){
+  st.ammo--;st.kick=1;st.kx=rnd(-.025,.025);st.spread=Math.min(1,st.spread+.3);st.shake=1;
+  st.next=now+FIRE_MS;st.flashT=now;st.flashRot=Math.random()*6.28;
+  const cx=W/2,cy=H/2,sp=4+st.spread*10,ex=cx+rnd(-sp,sp),ey=cy+rnd(-sp,sp);
+  st.tr.push({x:st.mz.x,y:st.mz.y,ex,ey,t:now});
+  st.puffs.push({x:ex,y:ey,t:now});
+  for(let i=0;i<9;i++){const a=Math.random()*6.283,v=rnd(140,380);st.sp.push({k:0,x:ex,y:ey,vx:Math.cos(a)*v,vy:Math.sin(a)*v-60,t:now,l:rnd(.16,.32)})}
+  const m=hand==='L'?-1:1,sc=Math.min(W,H)/420;
+  st.sp.push({k:1,x:st.ej.x,y:st.ej.y,vx:m*rnd(230,380)*sc,vy:-rnd(300,460)*sc,r:Math.random()*6,vr:rnd(-28,28),t:now,l:.9,s:sc});
+  sfx.shot();vib(16);ammoUI();
+}
+function reload(now){
+  if(st.rl||st.ammo>=MAG||paused||scr!=='game')return;
+  st.rl=true;st.rlT=now;st.cue=0;$('rlTxt').style.display='block';
+}
+const CUES=[[.12,()=>sfx.click(1800,.45)],[.55,()=>sfx.click(2700,.55)],[.82,()=>{sfx.click(1300,.55);setTimeout(()=>sfx.click(2300,.45),80)}]];
+
+function pose(now){
+  const b=H>W?POSE_P:POSE_L,ts=now/1000,k=st.kick;
+  const r=st.rl?Math.min(1,(now-st.rlT)/RL_MS):0,rb=st.rl?Math.sin(Math.PI*r):0;
+  let mag=0;if(st.rl)mag=r<.12?0:r<.3?-.34*ease((r-.12)/.18):r<.5?-.34:r<.7?-.34*(1-ease((r-.5)/.2)):0;
+  const up=ease(st.raise);
+  return{t:[b.t[0]+Math.sin(ts*1.3)*.004,b.t[1]+Math.sin(ts*2.1)*.003-rb*.04-up*.16,b.t[2]-k*.04],
+    rx:b.rx-k*.09+rb*.14+up*.5,ry:b.ry+st.kx*k,rz:b.rz+rb*.36,mag};
+}
+
+/* ---------- кадр гри ---------- */
+function drawGame(now,dt){
+  const c=fctx;c.clearRect(0,0,W,H);
+  const cx=W/2,cy=H/2,f=H>W?W*1.05:H*1.25,m=hand==='L'?-1:1,P=pose(now);
+  const tf=p=>{let q=rZ(p,P.rz);q=rX(q,P.rx);q=rY(q,P.ry);return[(q[0]+P.t[0])*m,q[1]+P.t[1],q[2]+P.t[2]]};
+  st.mz=proj(tf(MUZ),f,cx,cy);st.ej=proj(tf(EJ),f,cx,cy);
+
+  // трасери та влучання (за зброєю)
+  c.save();c.globalCompositeOperation='lighter';
+  st.tr=st.tr.filter(o=>{const a=(now-o.t)/80;if(a>=1)return false;
+    const h=Math.min(1,a*1.5),tl=Math.max(0,a*1.5-.45);
+    const hx=o.x+(o.ex-o.x)*h,hy=o.y+(o.ey-o.y)*h,tx=o.x+(o.ex-o.x)*tl,ty=o.y+(o.ey-o.y)*tl;
+    const g=c.createLinearGradient(tx,ty,hx,hy);g.addColorStop(0,'rgba(255,200,90,0)');g.addColorStop(1,'rgba(255,236,170,.95)');
+    c.strokeStyle=g;c.lineWidth=2.4;c.lineCap='round';c.beginPath();c.moveTo(tx,ty);c.lineTo(hx,hy);c.stroke();return true});
+  c.restore();
+  st.puffs=st.puffs.filter(o=>{const a=(now-o.t)/320;if(a>=1)return false;
+    c.fillStyle=`rgba(215,205,185,${.45*(1-a)})`;c.beginPath();c.arc(o.x,o.y,4+16*a,0,6.283);c.fill();
+    if(a<.25){c.fillStyle=`rgba(255,245,210,${1-a*4})`;c.beginPath();c.arc(o.x,o.y,3.5,0,6.283);c.fill()}
+    return true});
+
+  drawModel(c,ALL,tf,f,cx,cy,{mag:P.mag});
+
+  // спалах
+  const fa=(now-st.flashT)/55;
+  if(fa<1){const R=Math.max(14,f*.075/st.mz.z)*(1-fa*.4);
+    c.save();c.translate(st.mz.x,st.mz.y);c.rotate(st.flashRot);c.globalCompositeOperation='lighter';
+    const g=c.createRadialGradient(0,0,0,0,0,R*1.5);g.addColorStop(0,'rgba(255,255,235,.95)');g.addColorStop(.3,'rgba(255,205,110,.75)');g.addColorStop(1,'rgba(255,110,30,0)');
+    c.fillStyle=g;c.beginPath();c.arc(0,0,R*1.5,0,6.283);c.fill();
+    c.fillStyle='rgba(255,230,160,.9)';c.beginPath();
+    for(let i=0;i<10;i++){const a=i*Math.PI/5,rr=i%2?R*.35:R*(1.1+Math.random()*.6);c.lineTo(Math.cos(a)*rr,Math.sin(a)*rr)}
+    c.closePath();c.fill();c.restore()}
+
+  // іскри та гільзи
+  st.sp=st.sp.filter(o=>{const a=(now-o.t)/1000;if(a>=o.l)return false;
+    o.x+=o.vx*dt;o.y+=o.vy*dt;
+    if(o.k){o.vy+=1700*o.s*dt;o.r+=o.vr*dt;
+      c.save();c.translate(o.x,o.y);c.rotate(o.r);c.fillStyle='#d9a647';c.fillRect(-5*o.s,-1.8*o.s,10*o.s,3.6*o.s);c.fillStyle='#8a6424';c.fillRect(-5*o.s,-1.8*o.s,2.2*o.s,3.6*o.s);c.restore()}
+    else{o.vx*=1-4*dt;o.vy=o.vy*(1-4*dt)+500*dt;const al=1-a/o.l;
+      c.strokeStyle=`rgba(255,214,120,${al})`;c.lineWidth=1.6;c.beginPath();c.moveTo(o.x,o.y);c.lineTo(o.x-o.vx*.025,o.y-o.vy*.025);c.stroke()}
+    return true});
+}
+
+/* ---------- кадр меню: зброя повільно обертається ---------- */
+function drawMenu(now){
+  const c=mctx,ts=now/1000;c.clearRect(0,0,W,H);
+  const por=H>W,f=por?W*1.12:Math.min(W*.6,H*1.45),cx=por?W/2:W*.68,cy=por?H*.5:H*.52;
+  const yaw=Math.PI/2+Math.sin(ts*.5)*.55,tilt=-.27+Math.sin(ts*.8)*.03,bob=Math.sin(ts*1.2)*.008,piv=[0,-.03,.38],D=1.3;
+  const sh=c.createRadialGradient(cx,cy+f*.2/D,0,cx,cy+f*.2/D,f*.38/D);sh.addColorStop(0,'rgba(0,0,0,.5)');sh.addColorStop(1,'rgba(0,0,0,0)');
+  c.save();c.translate(cx,cy+f*.2/D);c.scale(1,.18);c.translate(-cx,-(cy+f*.2/D));c.fillStyle=sh;c.beginPath();c.arc(cx,cy+f*.2/D,f*.38/D,0,6.283);c.fill();c.restore();
+  drawModel(c,GUN,p=>{let q=rY(sub(p,piv),yaw);q=rX(q,tilt);return[q[0],q[1]+bob,q[2]+D]},f,cx,cy);
+}
+
+/* ---------- цикл ---------- */
+let last=performance.now();
+function step(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  if(scr==='menu')drawMenu(now);
+  else if(scr==='game'){
+    if(!paused){
+      if(st.fire&&!st.rl&&now>=st.next){if(st.ammo>0)shoot(now);else if(!st.dry){sfx.dry();st.dry=true}}
+      if(st.ammo===0&&!st.rl&&!st.autoRl)st.autoRl=now+260;
+      if(st.autoRl&&now>=st.autoRl){st.autoRl=0;reload(now)}
+      if(st.rl){const r=(now-st.rlT)/RL_MS;
+        while(st.cue<CUES.length&&r>=CUES[st.cue][0]){CUES[st.cue][1]();st.cue++}
+        $('rlRing').style.strokeDashoffset=163.4*(1-Math.min(1,r));
+        if(r>=1){st.rl=false;st.ammo=MAG;ammoUI();$('rlTxt').style.display='none';$('rlRing').style.strokeDashoffset=163.4}}
+    }
+    st.kick*=Math.exp(-dt*14);st.spread=Math.max(0,st.spread-dt*2.6);st.shake*=Math.exp(-dt*22);st.raise=Math.max(0,st.raise-dt*2.6);
+    xh.style.setProperty('--g',(6+st.spread*16).toFixed(1)+'px');
+    const s=st.shake*3.5,tr=s>.05?`translate(${rnd(-s,s).toFixed(1)}px,${rnd(-s,s).toFixed(1)}px)`:'';
+    cam.style.transform=tr;$('range').style.transform=tr;
+    drawGame(now,dt);
+  }
+  requestAnimationFrame(step);
+}
+requestAnimationFrame(step);
+
+/* ---------- камера ---------- */
+let stream=null,wl=null;
+function camMsg(on,txt){$('camMsg').classList.toggle('on',on);if(txt)$('camTxt').textContent=txt}
+async function camStart(){
+  camMsg(false);
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){camMsg(true,'Камера недоступна в цьому вікні. Відкрий гру за https-посиланням у Chrome або Safari.');return}
+  try{
+    const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080},aspectRatio:{ideal:16/9}},audio:false});
+    if(scr!=='game'){s.getTracks().forEach(t=>t.stop());return}
+    stream=s;cam.srcObject=s;try{await cam.play()}catch(e){}
+    // найширший кут: мінімальний зум, якщо телефон дозволяє
+    try{const tr=s.getVideoTracks()[0],cp=tr.getCapabilities?tr.getCapabilities():{},cur=(tr.getSettings().zoom)||1;
+      if(cp.zoom&&cp.zoom.min<cur)await tr.applyConstraints({advanced:[{zoom:cp.zoom.min}]})}catch(e){}
+    game.classList.add('cam-on');
+  }catch(e){
+    camMsg(true,e&&e.name==='NotAllowedError'?'Доступ до камери заборонено. Дозволь камеру для цього сайту в налаштуваннях браузера.':'Не вдалося увімкнути камеру. Відкрий гру за https-посиланням.');
+  }
+}
+function camStop(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}cam.srcObject=null;game.classList.remove('cam-on')}
+async function landscape(){
+  try{const d=document.documentElement;if(!document.fullscreenElement&&d.requestFullscreen)await d.requestFullscreen({navigationUI:'hide'})}catch(e){}
+  try{if(screen.orientation&&screen.orientation.lock)await screen.orientation.lock('landscape')}catch(e){$('rotBtn').hidden=true}
+}
+async function keepAwake(){try{if(navigator.wakeLock)wl=await navigator.wakeLock.request('screen')}catch(e){}}
+
+/* ---------- переходи ---------- */
+function startGame(){
+  scr='game';paused=false;menu.classList.remove('on');game.classList.add('on');pauseEl.classList.remove('on');
+  Object.assign(st,{ammo:MAG,fire:false,next:0,kick:0,spread:0,rl:false,autoRl:0,raise:1,tr:[],sp:[],puffs:[]});
+  ammoUI();setHP(100);$('rlTxt').style.display='none';
+  camStart();keepAwake();
+}
+function toMenu(){
+  camStop();scr='menu';paused=false;st.fire=false;
+  game.classList.remove('on');pauseEl.classList.remove('on');menu.classList.add('on');
+  try{wl&&wl.release()}catch(e){}wl=null;
+}
+function setPause(on){if(scr!=='game')return;paused=on;pauseEl.classList.toggle('on',on);st.fire=false;$('fireBtn').classList.remove('dn')}
+
+$('play').addEventListener('click',()=>{
+  sfx.wake();
+  landscape();
+  startGame();
+});
+document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>setHand(b.dataset.h)));
+$('pauseBtn').addEventListener('click',()=>setPause(true));
+$('resume').addEventListener('click',()=>{sfx.wake();setPause(false)});
+$('toMenu').addEventListener('click',toMenu);
+$('camRetry').addEventListener('click',camStart);
+if(screen.orientation&&screen.orientation.lock&&document.documentElement.requestFullscreen)$('rotBtn').hidden=false;
+$('rotBtn').addEventListener('click',()=>{sfx.wake();landscape()});
+
+const fireBtn=$('fireBtn');
+fireBtn.addEventListener('pointerdown',e=>{e.preventDefault();sfx.wake();if(paused)return;st.fire=true;fireBtn.classList.add('dn');try{fireBtn.setPointerCapture(e.pointerId)}catch(_){}});
+for(const ev of['pointerup','pointercancel','lostpointercapture'])fireBtn.addEventListener(ev,()=>{st.fire=false;st.dry=false;fireBtn.classList.remove('dn')});
+$('reloadBtn').addEventListener('pointerdown',e=>{e.preventDefault();sfx.wake();reload(performance.now())});
+addEventListener('contextmenu',e=>e.preventDefault());
+
+// клавіатура для тесту на комп'ютері: пробіл — вогонь, R — перезарядка, Esc — пауза
+addEventListener('keydown',e=>{if(scr!=='game')return;
+  if(e.code==='Space'&&!paused){e.preventDefault();sfx.wake();st.fire=true;fireBtn.classList.add('dn')}
+  else if(e.code==='KeyR')reload(performance.now());
+  else if(e.code==='Escape')setPause(!paused)});
+addEventListener('keyup',e=>{if(e.code==='Space'){st.fire=false;st.dry=false;fireBtn.classList.remove('dn')}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&scr==='game')setPause(true);else if(!document.hidden&&scr==='game')keepAwake()});
+
+setHand(hand);
+}
+</script>
+</body>
+</html>
