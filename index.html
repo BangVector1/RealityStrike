@@ -180,6 +180,7 @@ body.hand-L .ctrl{right:auto;left:calc(env(safe-area-inset-left) + 16px);grid-te
 #rot{position:absolute;inset:0;z-index:10;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;padding:24px;
   background:radial-gradient(60% 40% at 50% 45%,rgba(255,70,50,.16),transparent 70%),linear-gradient(#181b1e,#0a0b0d)}
 @media (orientation:portrait){#rot{display:flex}}
+body.app #rot{display:none!important}
 #rot .ph{width:62px;height:106px;border:4px solid var(--ink);border-radius:14px;position:relative;margin-bottom:10px;animation:turn 2.6s ease-in-out infinite}
 #rot .ph::after{content:'';position:absolute;left:50%;bottom:7px;width:16px;height:4px;margin-left:-8px;border-radius:2px;background:var(--ink)}
 @keyframes turn{0%,20%{transform:rotate(0)}50%,80%{transform:rotate(-90deg)}100%{transform:rotate(0)}}
@@ -209,6 +210,8 @@ const avg=ps=>{let x=0,y=0,z=0;for(const p of ps){x+=p[0];y+=p[1];z+=p[2]}const 
 const rX=(p,a)=>{const c=Math.cos(a),s=Math.sin(a);return[p[0],p[1]*c-p[2]*s,p[1]*s+p[2]*c]};
 const rY=(p,a)=>{const c=Math.cos(a),s=Math.sin(a);return[p[0]*c+p[2]*s,p[1],-p[0]*s+p[2]*c]};
 const rZ=(p,a)=>{const c=Math.cos(a),s=Math.sin(a);return[p[0]*c-p[1]*s,p[0]*s+p[1]*c,p[2]]};
+const APP=/RealityStrikeApp/.test(navigator.userAgent);
+if(APP)document.body.classList.add('app');
 const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
 const ease=x=>x<0?0:x>1?1:x*x*(3-2*x);
 const rnd=(a,b)=>a+Math.random()*(b-a);
@@ -446,11 +449,12 @@ async function camStart(){
       if(cp.zoom&&cp.zoom.min<cur)await tr.applyConstraints({advanced:[{zoom:cp.zoom.min}]})}catch(e){}
     game.classList.add('cam-on');
   }catch(e){
-    camMsg(true,e&&e.name==='NotAllowedError'?'Доступ до камери заборонено. Дозволь камеру для цього сайту в налаштуваннях браузера.':'Не вдалося увімкнути камеру. Відкрий гру за https-посиланням.');
+    camMsg(true,e&&e.name==='NotAllowedError'?(APP?'Доступ до камери заборонено. Увімкни камеру: Налаштування → Додатки → Reality Strike → Дозволи.':'Доступ до камери заборонено. Дозволь камеру для цього сайту в налаштуваннях браузера.'):'Не вдалося увімкнути камеру. Відкрий гру за https-посиланням.');
   }
 }
 function camStop(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}cam.srcObject=null;game.classList.remove('cam-on')}
 async function landscape(){
+  if(APP)return;
   try{const d=document.documentElement;if(!document.fullscreenElement&&d.requestFullscreen)await d.requestFullscreen({navigationUI:'hide'})}catch(e){}
   try{if(screen.orientation&&screen.orientation.lock)await screen.orientation.lock('landscape')}catch(e){$('rotBtn').hidden=true}
 }
@@ -496,6 +500,9 @@ addEventListener('keydown',e=>{if(scr!=='game')return;
   else if(e.code==='Escape')setPause(!paused)});
 addEventListener('keyup',e=>{if(e.code==='Space'){st.fire=false;st.dry=false;fireBtn.classList.remove('dn')}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&scr==='game')setPause(true);else if(!document.hidden&&scr==='game')keepAwake()});
+
+// кнопка «Назад» в APK: у грі — пауза, на паузі — вихід у меню
+window.rsBack=()=>{if(scr!=='game')return false;if(paused)toMenu();else setPause(true);return true};
 
 setHand(hand);
 }
