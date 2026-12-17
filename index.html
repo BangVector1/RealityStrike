@@ -309,7 +309,7 @@ const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.par
 const XH0={st:'classic',c:'#5dff6c',len:9,th:2,gap:4,dot:0,ol:1,dyn:1,a:1};
 const S=Object.assign({hand:'R',vol:.8,vib:true,gyro:true,start:'ar7',startSec:'p9',knife:'tac',ph:1.35},ls.get('rs_set2',{}));
 S.xh=Object.assign({},XH0,S.xh||{});delete S.recoil;
-const RECOIL=1.3; // однакова для всіх, не змінюється
+const RECOIL=1.6; // однакова для всіх, не змінюється
 const save=()=>ls.set('rs_set2',S);
 const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const len=a=>Math.hypot(a[0],a[1],a[2]),nrm=a=>{const l=len(a)||1;return[a[0]/l,a[1]/l,a[2]/l]},mix3=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
@@ -811,6 +811,13 @@ function camUpdate(){CAM.fpx=(W/2)/Math.tan(32.5*PI/180)*zoomF();
 function w2s(p){const z=dot(p,CAM.f);if(z<.05)return null;return[W/2+CAM.fpx*dot(p,CAM.r)/z,H/2-CAM.fpx*dot(p,CAM.u)/z,z]}
 function s2d(x,y){return nrm(add(add(scl(CAM.f,CAM.fpx),CAM.r,x-W/2),CAM.u,H/2-y))}
 const kpx=()=>CAM.fpx*PI/180;
+// що під прицілом: об'єкт (за відстанню автофокусу камери, якщо телефон її повідомляє) або підлога (за висотою телефона)
+function rayHit(d){let best=null;
+  if(FOC.live&&FOC.v>.3&&FOC.v<15)best={p:scl(d,FOC.v),dist:FOC.v,k:'obj'};
+  if(d[2]<-.01){const t=-S.ph/d[2];if(t<45&&(!best||t<best.dist))best={p:scl(d,t),dist:t,k:'floor'}}
+  return best}
+let focT=0;
+function pollFocus(now){if(!stream||now-focT<150)return;focT=now;try{const v=stream.getVideoTracks()[0].getSettings().focusDistance;if(typeof v==='number'&&isFinite(v)&&v>0){if(FOC.v!==null&&Math.abs(v-FOC.v)>1e-3)FOC.live=true;FOC.v=v}}catch(e){}}
 const GY={ry:0,rp:0,mag:0};
 addEventListener('devicemotion',e=>{const r=e.rotationRate;if(!r||(r.beta==null&&r.gamma==null))return;
   const ang=(((screen.orientation&&screen.orientation.angle)||window.orientation||0)%360+360)%360,b=r.beta||0,g=r.gamma||0;
@@ -822,7 +829,8 @@ const P1={hp:100,armor:0,helm:0,money:16000,pri:null,sec:null,knife:null,nade:{h
 const inst=id=>({id,ammo:WD[id].mag,res:WD[id].res});
 const VM={draw:0,next:0,rl:null,thr:null,kn:null,knDir:1,slide:0,pump:-1,bolt:-1,cyl:0,cylT:0,flash:0,dryT:0,autoRl:0,trem:0,sp:0};
 const AIM={x:0,y:0,bloom:0,n:0,last:0,ph:0,sw:0};
-const SP=()=>({x:0,v:0}),KS={z:SP(),p:SP(),y:SP(),r:SP(),sx:SP(),sy:SP()};
+const SP=()=>({x:0,v:0}),KS={z:SP(),p:SP(),y:SP(),r:SP(),sx:SP(),sy:SP(),tx:SP(),ty:SP()};
+const FOC={v:null,live:false};
 let ZOOM=0,trig=false,trigNew=false,stab=false;
 const cur=()=>P1.slot==='nade'?(VM.thr?{id:VM.thr.id,nade:1}:P1.nade[P1.nadeSel]>0?{id:P1.nadeSel,nade:1}:null):P1[P1.slot];
 const curW=()=>{const c=cur();return c?WD[c.id]:null};
@@ -851,25 +859,27 @@ function rlEnd(c,w){const take=Math.min(w.mag-c.ammo,c.res);c.ammo+=take;c.res-=
 function shoot(now,c,w){
   if(c.ammo<=0){if(trigNew||now-VM.dryT>450){SN.dry();VM.dryT=now}trigNew=false;if(c.res>0&&!VM.autoRl)VM.autoRl=now+250;return}
   if(VM.rl&&VM.rl.st==='shell')VM.rl=null;
-  const R=w.rc,iv=60000/w.rpm,k=kpx(),cx=W/2,cy=H/2;
+  const R=w.rc,iv=60000/w.rpm,k=kpx(),cx=W/2,cy=H/2,mY=(H/2-36)/k,mX=(W/2-70)/k;
   if(now-AIM.last>iv*1.6+220){AIM.n=0;AIM.ph=Math.random()*6.28;AIM.sw=0}
-  let sp=R.sp0+AIM.bloom+Math.min(GY.mag,240)*.012*(w.cat==='sniper'?2:1);
+  let sp=R.sp0+AIM.bloom;
   if(w.zoom&&!ZOOM)sp+=w.noscope||0;if(ZOOM&&w.cat==='sniper')sp*=.25;
   const pel=w.pel||1,hits=[];
   // приціл стоїть на місці, а кулі йдуть за візерунком віддачі
-  for(let i=0;i<pel;i++){const s=w.pel?w.cone:sp,a=Math.random()*2*PI,r=Math.sqrt(Math.random())*s;hits.push([cx+(AIM.x+Math.cos(a)*r)*k,cy-(AIM.y+Math.sin(a)*r)*k])}
+  for(let i=0;i<pel;i++){const s=w.pel?w.cone:sp,a=Math.random()*2*PI,r=Math.sqrt(Math.random())*s;hits.push([clamp(cx+(AIM.x+Math.cos(a)*r)*k,12,W-12),clamp(cy-(AIM.y+Math.sin(a)*r)*k,12,H-12)])}
   c.ammo--;VM.next=now+iv;trigNew=false;
   const i=AIM.n++;AIM.last=now;let sw=0;if(i>=R.c&&R.s)sw=Math.sin((i-R.c)*R.f+AIM.ph)*R.s;
   const dh=(sw-AIM.sw)+rnd(-R.h,R.h);AIM.sw=sw;
-  AIM.y=Math.min(AIM.y+R.v*(i<R.c?1:.28)*RECOIL*(ZOOM?.7:1),28);AIM.x=clamp(AIM.x+dh*RECOIL,-16,16);
+  // кулі завжди лишаються в межах екрана
+  AIM.y=Math.min(AIM.y+R.v*(i<R.c?1:.28)*RECOIL*(ZOOM?.7:1),mY*.88);AIM.x=clamp(AIM.x+dh*RECOIL,-mX*.85,mX*.85);
   AIM.bloom=Math.min(R.spm,AIM.bloom+R.sps);
-  const km=.75+RECOIL*.25;KS.z.v+=R.kz*km;KS.p.v+=R.kp*km*rnd(.9,1.2);KS.y.v+=rnd(-1,1)*R.ky*km;KS.r.v+=rnd(-1,1)*R.kr*km;
-  VM.trem=Math.min(1.4,VM.trem+R.sh*.09);
-  FX.shake=Math.max(FX.shake,R.sh*(.7+RECOIL*.3));
+  // сильна віддача: руки зі зброєю відкидає назад і вгору
+  const km=2.3;KS.z.v+=R.kz*km;KS.p.v+=R.kp*km*rnd(.9,1.25);KS.y.v+=rnd(-1,1)*R.ky*km*1.4;KS.r.v+=rnd(-1,1)*R.kr*km*1.5;KS.tx.v+=rnd(-1,1)*R.kz*.55;KS.ty.v+=R.kz*rnd(.45,.85);
+  VM.trem=Math.min(2.4,VM.trem+R.sh*.16);
+  FX.shake=Math.max(FX.shake,R.sh*1.5);
   VM.flash=1;if(model(c.id).slide)VM.slide=1;if(w.bolt)VM.bolt=now;if(w.pump)VM.pump=now;if(model(c.id).cyl)VM.cylT+=PI/3;
   const mz=FX.mz;FX.muzzle(mz,w);
-  hits.forEach((h,j)=>{if(!ZOOM&&(j<3||w.pel))FX.tracer(mz,h);FX.impact(h[0],h[1],w.cat==='sniper'?1.6:w.pel?.7:1)});
-  FX.pop(hits[0][0],hits[0][1]-14,w.pel?`${w.dmg}×${pel}`:'-'+w.dmg,w.cat==='sniper'?'#ffd27a':'#fff');
+  let hp=null;hits.forEach((h,j)=>{if(!ZOOM&&(j<3||w.pel))FX.tracer(mz,h);const r=FX.hit(h[0],h[1],w.cat==='sniper'?1.6:w.pel?.7:1);if(r&&!hp)hp=h});
+  if(hp)FX.pop(hp[0],hp[1]-14,w.pel?`${w.dmg}×${pel}`:'-'+w.dmg,w.cat==='sniper'?'#ffd27a':'#fff');
   if(!w.bolt&&!w.pump&&!model(c.id).cyl)FX.casing(FX.ej,w.cat==='pistol'?.8:1,'#d9a647');
   SN.gun(w.snd);vib(w.cat==='sniper'||w.pel?45:w.cat==='pistol'?18:14);
   if(c.ammo===0&&c.res>0)VM.autoRl=now+(w.bolt?900:300);
@@ -881,7 +891,9 @@ function throwNade(now){VM.thr={t0:now,id:P1.nadeSel,rel:false};SN.pin();trigNew
 const FX={tr:[],im:[],pp:[],cs:[],gr:[],sm:[],bm:[],fl:[],sl:[],shake:0,mz:[0,0],ej:[0,0],flashA:0,flashT:0,lastPop:0,
   muzzle(p,w){this.fl.push({x:p[0],y:p[1],t:performance.now(),r:Math.random()*6.28,s:w.sup?.35:w.cat==='sniper'||w.pel?1.5:w.cat==='pistol'?.8:1})},
   tracer(a,b){this.tr.push({x:a[0],y:a[1],ex:b[0],ey:b[1],t:performance.now()})},
-  impact(x,y,s){const t=performance.now(),sp=[];for(let i=0;i<7;i++){const a=Math.random()*2*PI;sp.push([Math.cos(a),Math.sin(a)-.4,rnd(.5,1)])}this.im.push({d:s2d(x,y),t,s,sp})},
+  // куля: влучає в об'єкт (за фокусом камери) або в підлогу; якщо там нічого близько — пролітає мимо
+  hit(x,y,s){const d=s2d(x,y),h=rayHit(d);if(!h)return null;const t=performance.now(),sp=[];for(let i=0;i<7;i++){const a=Math.random()*2*PI;sp.push([Math.cos(a),Math.sin(a)-.4,rnd(.5,1)])}
+    this.im.push({p:h.p,k:h.k,t,s,sp,rot:Math.random()*6.28});if(this.im.length>140)this.im.splice(0,this.im.length-140);return h},
   pop(x,y,txt,col){const t=performance.now();if(t-this.lastPop<260)return;this.lastPop=t;this.pp.push({d:s2d(x,y),t,txt,col})},
   pop3(p,txt,col,big){this.pp.push({d:p,t:performance.now(),txt,col,big})},
   casing(p,s,col){const sc=Math.min(W,H)/420*s,m=S.hand==='L'?-1:1;this.cs.push({x:p[0],y:p[1],vx:m*rnd(230,380)*sc,vy:-rnd(300,460)*sc,r:Math.random()*6,vr:rnd(-28,28),t:performance.now(),s:sc,col})},
@@ -917,10 +929,15 @@ function drawFX(now,dt){const c=fx;c.clearRect(0,0,W,H);
   FX.tr=FX.tr.filter(o=>{const a=(now-o.t)/90;if(a>=1)return false;const h=Math.min(1,a*1.5),tl=Math.max(0,a*1.5-.45),hx=o.x+(o.ex-o.x)*h,hy=o.y+(o.ey-o.y)*h,tx=o.x+(o.ex-o.x)*tl,ty=o.y+(o.ey-o.y)*tl;
     const g=c.createLinearGradient(tx,ty,hx,hy);g.addColorStop(0,'rgba(255,200,90,0)');g.addColorStop(1,'rgba(255,236,170,.95)');c.strokeStyle=g;c.lineWidth=2.2;c.lineCap='round';c.beginPath();c.moveTo(tx,ty);c.lineTo(hx,hy);c.stroke();return true});
   c.restore();
-  FX.im=FX.im.filter(o=>{const a=(now-o.t)/1400;if(a>=1)return false;const q=w2s(o.d);if(!q)return true;const[x,y]=q,s=o.s;
+  FX.im=FX.im.filter(o=>{const age=(now-o.t)/1000;if(age>30)return false;const q=w2s(o.p);if(!q)return true;const[x,y,z]=q,s=o.s,al=age>25?1-(age-25)/5:1;
+    const r=clamp(CAM.fpx*.011*s/z,1.3,9),sq=o.k==='floor'?clamp(Math.abs(nrm(o.p)[2]),.18,1):1;
+    c.fillStyle=`rgba(150,140,120,${.35*al})`;c.beginPath();c.ellipse(x,y,r*2,r*2*sq,0,0,6.283);c.fill();
+    c.fillStyle=`rgba(14,11,9,${.9*al})`;c.beginPath();c.ellipse(x,y,r,r*sq,0,0,6.283);c.fill();
+    c.strokeStyle=`rgba(20,16,12,${.5*al})`;c.lineWidth=1;c.beginPath();for(let i=0;i<5;i++){const an=o.rot+i*1.26,l=r*(2.2+((i*37)%5)*.3);c.moveTo(x+Math.cos(an)*r,y+Math.sin(an)*r*sq);c.lineTo(x+Math.cos(an)*l,y+Math.sin(an)*l*sq)}c.stroke();
+    const a=age/1.4;if(a>=1)return true;
     c.fillStyle=`rgba(20,16,12,${.75*(1-a)})`;c.beginPath();c.arc(x,y,2.2*s,0,6.283);c.fill();
-    const b=Math.min(1,a*4);c.fillStyle=`rgba(210,200,180,${.4*(1-b)})`;c.beginPath();c.arc(x,y,(4+20*b)*s,0,6.283);c.fill();
-    if(a<.12){c.strokeStyle=`rgba(255,215,130,${1-a*8})`;c.lineWidth=1.5;c.beginPath();for(const[dx,dy,l]of o.sp){const r=(6+a*120)*l*s;c.moveTo(x+dx*r*.4,y+dy*r*.4);c.lineTo(x+dx*r,y+dy*r)}c.stroke()}return true});
+    const ds=clamp(4/z,.3,1.5),b=Math.min(1,a*4);c.fillStyle=`rgba(210,200,180,${.4*(1-b)})`;c.beginPath();c.arc(x,y,(4+20*b)*s*ds,0,6.283);c.fill();
+    if(a<.12){c.strokeStyle=`rgba(255,215,130,${1-a*8})`;c.lineWidth=1.5;c.beginPath();for(const[dx,dy,l]of o.sp){const r=(6+a*120)*l*s*ds;c.moveTo(x+dx*r*.4,y+dy*r*.4);c.lineTo(x+dx*r,y+dy*r)}c.stroke()}return true});
   // тіні гранат на підлозі
   for(const g of FX.gr){if(g.det)continue;const q=w2s([g.p[0],g.p[1],-S.ph]);if(!q)continue;const rr=Math.max(2,CAM.fpx*.06/q[2]),h=clamp(1-(g.p[2]+S.ph)/1.2,.15,1);
     c.fillStyle=`rgba(0,0,0,${.45*h})`;c.beginPath();c.ellipse(q[0],q[1],rr,rr*.38,0,0,2*PI);c.fill()}
@@ -993,8 +1010,9 @@ function update(now,dt){const c=cur(),w=c?WD[c.id]:null;
       if(a>=1){VM.thr=null;if(P1.nade[P1.nadeSel]>0){VM.draw=0}else{const own=Object.keys(P1.nade).filter(q=>P1.nade[q]>0);if(own.length){P1.nadeSel=own[0];VM.draw=0}else setSlot(P1.prev||'pri',true)}updHUD()}}
     const R=w.rc;if(R&&now-AIM.last>60000/w.rpm+60){const f=Math.exp(-R.r*dt);AIM.x*=f;AIM.y*=f}
     AIM.bloom=Math.max(0,AIM.bloom-dt*(R?R.spm*1.4:2));
-    VM.sp=R?R.sp0+AIM.bloom+Math.min(GY.mag,240)*.012+(w.pel?w.cone*.6:0):.3}
-  for(const k of['z','p','y','r'])spring(KS[k],230,13,dt);
+    VM.sp=R?R.sp0+AIM.bloom+(w.pel?w.cone*.6:0):.3;pollFocus(now)}
+  for(const k of['z','p','y','r','tx','ty'])spring(KS[k],170,9.5,dt);
+  const cl=(sp,a,b)=>{if(sp.x<a){sp.x=a;sp.v=Math.max(0,sp.v)}if(sp.x>b){sp.x=b;sp.v=Math.min(0,sp.v)}};cl(KS.z,-.03,.14);cl(KS.p,-.35,.9);cl(KS.y,-.4,.4);cl(KS.r,-.55,.55);cl(KS.tx,-.06,.06);cl(KS.ty,-.04,.08);
   const gs=S.gyro?1:0;spring(KS.sx,90,13,dt,clamp(-GY.ry*.00028*gs,-.035,.035));spring(KS.sy,90,13,dt,clamp(-GY.rp*.00022*gs,-.03,.03));
   VM.slide=Math.max(0,VM.slide-dt*22);VM.flash=Math.max(0,VM.flash-dt*18);VM.trem*=Math.exp(-dt*7);FX.shake*=Math.exp(-dt*16);VM.cyl+=(VM.cylT-VM.cyl)*Math.min(1,dt*18);
   const s=FX.shake,z=zoomF(),tr=`translate(${rnd(-s,s).toFixed(1)}px,${rnd(-s,s).toFixed(1)}px) scale(${z})`;$('cam').style.transform=tr;$('range').style.transform=tr;
@@ -1020,9 +1038,9 @@ function vmPose(now,w,d){const h=HOLD[w.hold],ts=now/1000,dr=1-ease(VM.draw);let
       else{if(a<.35){const e=ease(a/.35);tp=[0,.01*e,.06*e];rX=.35*e;rR+=.2*e}else if(a<.5){const e=ease((a-.35)/.15);tp=[0,lerpN(.01,0,e),lerpN(.06,-.17,e)];rX=lerpN(.35,-.15,e);rR+=lerpN(.2,0,e)}else if(a<.65){tp=[0,0,-.17];rX=-.15}else{const e=ease((a-.65)/.35);tp=[0,0,lerpN(-.17,0,e)];rX=lerpN(-.15,0,e)}}}}
   // тремтіння рук і зброї від віддачі
   const q=VM.trem,jt=()=>rnd(-1,1)*q;
-  const pos=[h.p[0]+KS.sx.x+Math.sin(ts*1.1)*.0015+tp[0]+jt()*.004,h.p[1]+KS.sy.x+Math.sin(ts*2.2)*.0012-dr*.16-rY+tp[1]+jt()*.004,h.p[2]+rZ+tp[2]+jt()*.003];
-  let M=M4.chain(M4.tr(pos[0],pos[1],pos[2]),M4.ry(h.r[1]+KS.y.x+rYw+jt()*.025),M4.rx(h.r[0]+KS.p.x+dr*.9+rP+tr[0]+rX+jt()*.03),M4.rz(h.r[2]+KS.r.x+rR+jt()*.04),M4.tr(0,0,KS.z.x));
-  if(an.hOff)an.hOff=[an.hOff[0]+jt()*.004,an.hOff[1]+jt()*.004,an.hOff[2]];else if(q>.05)an.hOff=[jt()*.005,jt()*.005,jt()*.003];
+  const pos=[h.p[0]+KS.sx.x+KS.tx.x+Math.sin(ts*1.1)*.0015+tp[0]+jt()*.006,h.p[1]+KS.sy.x+KS.ty.x+Math.sin(ts*2.2)*.0012-dr*.16-rY+tp[1]+jt()*.006,h.p[2]+rZ+tp[2]+jt()*.005];
+  let M=M4.chain(M4.tr(pos[0],pos[1],pos[2]),M4.ry(h.r[1]+KS.y.x+rYw+jt()*.04),M4.rx(h.r[0]+KS.p.x+dr*.9+rP+tr[0]+rX+jt()*.05),M4.rz(h.r[2]+KS.r.x+rR+jt()*.06),M4.tr(0,0,KS.z.x));
+  if(an.hOff)an.hOff=[an.hOff[0]+jt()*.006,an.hOff[1]+jt()*.006,an.hOff[2]];else if(q>.05)an.hOff=[jt()*.008,jt()*.008,jt()*.005];
   if(S.hand==='L')M=M4.mul(M4.sc(-1,1,1),M);return{M,an}}
 let AMB=1,ambT=0;const amC=document.createElement('canvas');amC.width=amC.height=8;const amX=amC.getContext('2d',{willReadFrequently:true});
 function drawVM(now){const c=cur();if(!c||ZOOM||!gl)return;const w=WD[c.id],m=model(c.id),d=m.d,{M,an}=vmPose(now,w,d);
@@ -1127,7 +1145,7 @@ let stream=null,wl=null;const cam=$('cam');
 function camMsg(on,txt){$('camMsg').classList.toggle('on',on);if(txt)$('camTxt').textContent=txt}
 async function camStart(){camMsg(false);
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){camMsg(true,'Камера недоступна в цьому вікні. Відкрий гру за https-посиланням у Chrome або Safari.');return}
-  try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080},aspectRatio:{ideal:16/9}},audio:false});
+  try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080},aspectRatio:{ideal:16/9},advanced:[{focusMode:'continuous'}]},audio:false});
     if(mode!=='game'){s.getTracks().forEach(t=>t.stop());return}
     stream=s;cam.srcObject=s;try{await cam.play()}catch(e){}camOn=true;body.classList.add('cam-on');
     try{const tr=s.getVideoTracks()[0],cp=tr.getCapabilities?tr.getCapabilities():{},cz=tr.getSettings().zoom||1;if(cp.zoom&&cp.zoom.min<cz)await tr.applyConstraints({advanced:[{zoom:cp.zoom.min}]})}catch(e){}}
@@ -1180,7 +1198,7 @@ addEventListener('keydown',e=>{if(mode!=='game')return;const k=e.code;
 addEventListener('keyup',e=>{if(e.code==='Space'){trig=false;fireBtn.classList.remove('dn')}if(e.code==='KeyF')stab=false});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='game')setPause(true);else if(!document.hidden&&mode==='game')keepAwake()});
 window.rsBack=()=>{if(mode==='game'){if(shopOpen){openShop(false);return true}if(ZOOM){ZOOM=0;updHUD();return true}if(paused)toMenu();else setPause(true);return true}if(tab!=='play'){setTab('play');return true}return false};
-window.__rs={P1,WD,setSlot,giveItem,openShop,setTab,VM,AIM,model,S,HOLD,FX,CAM,OR,w2s,setZoom:z=>{ZOOM=z;updHUD()}};
+window.__rs={P1,WD,setSlot,giveItem,openShop,setTab,VM,AIM,model,S,HOLD,FX,CAM,OR,w2s,FOC,KS,setZoom:z=>{ZOOM=z;updHUD()}};
 setHand(S.hand);
 }
 </script>
